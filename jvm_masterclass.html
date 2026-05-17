@@ -1,0 +1,891 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>JVM Deep Dive Masterclass</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: system-ui, -apple-system, sans-serif; background: #0f0f0f; color: #e0e0e0; line-height: 1.7; }
+.container { max-width: 900px; margin: 0 auto; padding: 24px 20px; }
+header { border-bottom: 1px solid #222; padding-bottom: 20px; margin-bottom: 24px; }
+header h1 { font-size: 24px; font-weight: 600; color: #fff; margin-bottom: 6px; }
+header p { font-size: 14px; color: #888; }
+.nav-bar { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 16px; }
+.nav-btn {
+  font-size: 11px; padding: 4px 10px; border-radius: 20px;
+  border: 1px solid #333; background: #1a1a1a; color: #888;
+  cursor: pointer; transition: all .15s;
+}
+.nav-btn:hover { background: #252525; color: #ccc; }
+.nav-btn.active { background: #1a3a5c; color: #60a0d0; border-color: #2a5a8c; }
+.progress-bar { height: 3px; background: #222; border-radius: 2px; margin-bottom: 24px; }
+.progress-fill { height: 100%; border-radius: 2px; background: #4a90d9; transition: width .3s; }
+.topic { display: none; }
+.topic.active { display: block; }
+.topic-header { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 18px; }
+.topic-num { font-size: 11px; font-weight: 600; background: #1a3a5c; color: #60a0d0; border-radius: 20px; padding: 3px 10px; white-space: nowrap; margin-top: 4px; }
+.topic-title { font-size: 22px; font-weight: 600; color: #fff; line-height: 1.3; }
+.tag-row { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 18px; }
+.tag { font-size: 11px; padding: 2px 9px; border-radius: 20px; font-weight: 500; }
+.tag-prod { background: #0d2d1a; color: #4caf7a; border: 1px solid #1a4a2a; }
+.tag-perf { background: #2d2000; color: #f0a020; border: 1px solid #4a3a00; }
+.tag-debug { background: #2d0d0d; color: #e05050; border: 1px solid #4a1a1a; }
+.tag-interview { background: #1a1a2d; color: #8080d0; border: 1px solid #2a2a4a; }
+.card { background: #161616; border: 1px solid #242424; border-radius: 10px; padding: 16px 18px; margin-bottom: 14px; }
+.card h3 { font-size: 11px; font-weight: 600; color: #666; text-transform: uppercase; letter-spacing: .07em; margin-bottom: 10px; }
+.card p, .card li { font-size: 14px; color: #ccc; }
+.card ul { padding-left: 18px; }
+.card li { margin-bottom: 5px; }
+.why-card { background: #1a1400; border: 1px solid #332800; border-radius: 10px; padding: 14px 16px; margin-bottom: 14px; }
+.why-card .label { font-size: 11px; font-weight: 600; color: #c8860a; text-transform: uppercase; letter-spacing: .07em; margin-bottom: 8px; }
+.why-card p { font-size: 14px; color: #d4c090; }
+.mistake-card { background: #1a0808; border: 1px solid #3a1010; border-radius: 10px; padding: 14px 16px; margin-bottom: 14px; }
+.mistake-card .label { font-size: 11px; font-weight: 600; color: #cc4040; text-transform: uppercase; letter-spacing: .07em; margin-bottom: 8px; }
+.mistake-card li { font-size: 14px; color: #d09090; margin-bottom: 5px; }
+.perf-card { background: #0a1a0a; border: 1px solid #1a3a1a; border-radius: 10px; padding: 14px 16px; margin-bottom: 14px; }
+.perf-card .label { font-size: 11px; font-weight: 600; color: #4a9a4a; text-transform: uppercase; letter-spacing: .07em; margin-bottom: 8px; }
+.perf-card p { font-size: 14px; color: #90c090; }
+.prod-card { background: #0a0a1a; border: 1px solid #1a1a3a; border-radius: 10px; padding: 14px 16px; margin-bottom: 14px; }
+.prod-card .label { font-size: 11px; font-weight: 600; color: #6060cc; text-transform: uppercase; letter-spacing: .07em; margin-bottom: 8px; }
+.prod-card p { font-size: 14px; color: #9090d0; }
+.mem-diagram {
+  background: #111; border: 1px solid #2a2a2a; border-radius: 8px;
+  padding: 14px 16px; font-family: 'Courier New', monospace; font-size: 12px;
+  line-height: 1.8; color: #88cc88; white-space: pre; overflow-x: auto; margin: 10px 0;
+}
+.two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 14px; }
+@media (max-width: 600px) { .two-col { grid-template-columns: 1fr; } }
+.qa-section { margin-top: 20px; }
+.qa-section .section-label { font-size: 11px; font-weight: 600; color: #666; text-transform: uppercase; letter-spacing: .07em; margin-bottom: 10px; }
+.qa-item { border: 1px solid #242424; border-radius: 8px; margin-bottom: 8px; overflow: hidden; }
+.qa-q { padding: 12px 14px; font-size: 14px; font-weight: 500; cursor: pointer; display: flex; justify-content: space-between; align-items: center; background: #161616; color: #ccc; transition: background .15s; }
+.qa-q:hover { background: #1e1e1e; }
+.qa-arrow { font-size: 11px; color: #555; transition: transform .2s; }
+.qa-a { padding: 12px 14px; font-size: 14px; line-height: 1.7; display: none; border-top: 1px solid #242424; color: #aaa; background: #0f0f0f; }
+.qa-a.open { display: block; }
+code { font-family: 'Courier New', monospace; font-size: 12px; background: #1e1e1e; padding: 1px 5px; border-radius: 4px; color: #88cc88; }
+.nav-footer { display: flex; justify-content: space-between; align-items: center; margin-top: 24px; padding-top: 20px; border-top: 1px solid #222; }
+.nav-footer button { font-size: 13px; padding: 8px 16px; border-radius: 8px; border: 1px solid #333; background: #1a1a1a; color: #ccc; cursor: pointer; }
+.nav-footer button:hover { background: #222; }
+.nav-footer button:disabled { opacity: .3; cursor: default; }
+.counter { font-size: 13px; color: #555; }
+</style>
+</head>
+<body>
+<div class="container">
+<header>
+  <h1>JVM Deep Dive Masterclass</h1>
+  <p>34 topics · Production engineering focus · Click Q&A to reveal answers</p>
+</header>
+<div class="nav-bar" id="nav"></div>
+<div class="progress-bar"><div class="progress-fill" id="progress" style="width:3%"></div></div>
+<div id="topics"></div>
+<div class="nav-footer">
+  <button id="prev-btn" onclick="navigate(-1)" disabled>← Previous</button>
+  <span class="counter" id="counter">1 / 34</span>
+  <button id="next-btn" onclick="navigate(1)">Next →</button>
+</div>
+</div>
+<script>
+const T = [
+{num:"01",title:"What is JVM and why it exists",tags:["prod","perf","interview"],
+why:"Before Java, you wrote C/C++. Your code compiled directly to machine code for ONE specific OS and CPU. On Windows? Write Windows code. On Linux? Rewrite for Linux. Companies ran dozens of different systems. Maintaining platform-specific codebases was a nightmare.",
+problem:"How do you write code once and run it everywhere — without rewriting for every OS/CPU combination?",
+internal:`Java compiler (javac) compiles your .java to .class (bytecode)
+→ Bytecode is NOT machine code. It's instructions for a virtual machine.
+→ JVM is that virtual machine — it reads bytecode and executes it on ANY platform.
+→ Each platform has its own JVM implementation, but all understand the same bytecode.
+
+Your .java file → [javac] → .class (bytecode)
+                            ↓
+             JVM on Windows / Linux / Mac / Cloud
+                            ↓
+                  Native machine execution`,
+memory:"Class files (bytecode) are platform-neutral. JVM translates to native instructions at runtime. The JVM itself is platform-specific — there's a separate JVM binary for each OS/CPU. Your code is universal; the JVM is the adapter.",
+perf:"The JVM adds a layer of abstraction, but the JIT compiler eliminates most overhead by compiling hot bytecode to native code at runtime. Modern JVMs are faster than many hand-written C programs for long-running server workloads.",
+prod:"Every Java microservice, Spring Boot app, Kafka broker, Elasticsearch node runs on a JVM. When your pod crashes with OOM or freezes for 10 seconds, it's a JVM problem. Understanding JVM = understanding your production system.",
+mistakes:["Thinking JVM is slow (it's not, after warmup)","Thinking JVM is a black box (it's deeply observable)","Ignoring JVM flags in Dockerfiles/K8s manifests"],
+qa:[
+{q:"Why is Java called 'write once, run anywhere'?",a:"Because Java compiles to bytecode (not native code), and each OS has its own JVM that translates that bytecode to local machine instructions. The bytecode spec is fixed — the JVM adapts to the platform."},
+{q:"Is JVM only for Java?",a:"No. Kotlin, Scala, Groovy, Clojure all compile to bytecode and run on JVM. This is why in microservices, teams can mix Kotlin and Java in the same codebase freely."},
+{q:"Production scenario: Your app runs fine on your MacBook but crashes on the Linux server. Why?",a:"Platform-specific bugs are rare with JVM, but possible: native libraries (.so vs .dll), file system case-sensitivity, line ending differences in configs, or OS-level resource limits (ulimits). The JVM code itself is portable; the environment around it often isn't."},
+{q:"Why does a JVM app take time to 'warm up'?",a:"The JIT compiler only optimizes code paths that get executed frequently. At startup, everything runs in interpreted mode (slow). After thousands of iterations, JIT kicks in and native-compiles hot paths. This is why you shouldn't load-test immediately after deployment."}]},
+
+{num:"02",title:"JDK vs JRE vs JVM",tags:["interview","debug"],
+why:"These three terms get confused constantly — even in job interviews. Getting them wrong signals weak fundamentals.",
+problem:"There are three layers of the Java toolchain and each serves a different purpose in development vs production.",
+internal:`JDK (Java Development Kit)
+  ├── JRE (Java Runtime Environment)
+  │     ├── JVM (runs bytecode)
+  │     └── Standard Library (java.*, javax.*)
+  ├── javac (compiler)
+  ├── javap (bytecode inspector)
+  ├── jstack (thread dumps)
+  ├── jmap (heap dumps)
+  ├── jconsole / jvisualvm (monitoring)
+  └── jshell (REPL)
+
+You write code → need JDK
+Users run your app → need JRE (Java 9+: JRE dropped, use JDK slim)
+Your app executes → JVM is what actually runs it`,
+memory:"In production Docker containers, using JRE instead of JDK saves ~200MB image size. But since Java 9+, JRE was removed — use JDK slim images or build custom runtime images with jlink.",
+perf:"JDK tools (jstack, jmap, jcmd, jfr) are critical for production debugging. Always include the JDK in prod containers — the diagnostic value outweighs the size difference.",
+prod:"In production Dockerfiles you still need the full JDK if you're using tools like jstack or jmap for debugging. Many teams ship JDK in prod containers for observability. After Java 11, OpenJDK JRE was dropped — you need JDK or a custom jlink image.",
+mistakes:["Installing JDK on prod servers thinking JRE is enough (now JDK is standard)","Using Oracle JDK in prod without a license (use OpenJDK, Amazon Corretto, Temurin, GraalVM)","Not knowing which JDK version is running: java -version vs javac -version"],
+qa:[
+{q:"What's the difference between OpenJDK and Oracle JDK?",a:"Both implement the same Java spec. Oracle JDK had extra commercial features and required a license for prod. OpenJDK is fully open-source. Since Java 11+, they're functionally identical. Use Temurin (Eclipse), Corretto (Amazon), or Liberica (BellSoft) in production."},
+{q:"Interview: What does javac actually do?",a:"Converts .java source to .class bytecode files. It does NOT produce native machine code. It also performs compile-time type checking, syntax validation, and annotation processing."},
+{q:"I deployed my app and got 'java: command not found'. What happened?",a:"The production server has JRE installed, not JDK. Since Java 11+, there's no separate JRE — install the JDK or use a container with the right base image."}]},
+
+{num:"03",title:"JVM Architecture",tags:["prod","perf","interview","debug"],
+why:"JVM architecture is the mental model everything else builds on. If this isn't clear, GC, memory leaks, and tuning will feel like magic. Get this right and everything else clicks.",
+problem:"How does JVM take bytecode and produce results? What are the components involved?",
+internal:`┌─────────────────────────────────────────────────┐
+│                    JVM                          │
+│  ┌──────────────┐   ┌─────────────────────────┐ │
+│  │ Class Loader │   │   Runtime Memory Areas  │ │
+│  │  Subsystem   │   │                         │ │
+│  │              │   │  Heap    |  Stack       │ │
+│  │ Load→Link    │   │ (shared) | (per thread) │ │
+│  │   →Init      │   │          |              │ │
+│  └──────┬───────┘   │ Metaspace|  PC Register │ │
+│         │           │          |              │ │
+│         ▼           │ Native Method Stack     │ │
+│  ┌──────────────┐   └─────────────────────────┘ │
+│  │  Execution   │                               │
+│  │   Engine     │                               │
+│  │ Interpreter  │                               │
+│  │ + JIT Compil │                               │
+│  │ + GC         │                               │
+│  └──────────────┘                               │
+│  ┌─────────────────────────────────────────────┐│
+│  │         Native Method Interface (JNI)       ││
+│  └─────────────────────────────────────────────┘│
+└─────────────────────────────────────────────────┘`,
+memory:"Five memory regions: Heap (objects), Stack (method frames/locals), Metaspace (class metadata), PC Register (current instruction per thread), Native Method Stack (C/C++ native calls). Heap and Metaspace are shared across all threads. Stack, PC Register, and Native Method Stack are per-thread.",
+perf:"The architecture explains performance: Heap access is slow (GC pressure), Stack access is fast (LIFO, CPU-friendly), JIT-compiled code runs near C speed. Every performance optimization maps back to these components.",
+prod:"When your app has a memory leak → Heap. StackOverflowError → Stack. ClassNotFoundException or metaspace OOM → Metaspace/ClassLoader. High CPU in GC threads → Heap sizing. This mental map saves hours of debugging.",
+mistakes:["Confusing the Method Area (pre-Java 8) with Metaspace (Java 8+)","Thinking all memory is in the Heap","Forgetting that each thread has its own Stack"],
+qa:[
+{q:"If two threads call the same method, do they share a stack?",a:"No. Each thread has its own JVM Stack. When Thread-1 and Thread-2 both call process(), each gets its own stack frame with its own local variables. This is why local variables are thread-safe — they're never shared."},
+{q:"What does the Execution Engine actually do?",a:"It reads bytecode and either interprets it line-by-line (slow) or JIT-compiles hot code to native machine instructions (fast). It also runs the Garbage Collector to reclaim heap memory."},
+{q:"Why does JVM need a Native Method Interface?",a:"Some operations (system calls, hardware access, legacy libraries) need actual native code. JNI lets Java call C/C++ code. This is how Java I/O, cryptography, and JDBC drivers work under the hood."}]},
+
+{num:"04",title:"Class Loading Process",tags:["debug","interview","prod"],
+why:"Class loading is the entry gate for everything in JVM. Every class must be loaded before it runs. Understanding this prevents ClassNotFoundException, ClassCastException across classloaders, and hot-reload failures.",
+problem:"How does a .class file go from disk to executable code in memory?",
+internal:`Phase 1: LOADING
+  → Find .class file (classpath, jar, network, generated)
+  → Read binary bytecode into memory
+  → Create java.lang.Class object in Metaspace
+
+Phase 2: LINKING
+  → Verification: Is this valid bytecode? Safety check
+  → Preparation: Allocate memory for static fields (default values)
+  → Resolution: Symbolic references → direct memory references
+
+Phase 3: INITIALIZATION
+  → Execute static blocks ( static { ... } )
+  → Initialize static variables with actual values
+  → Runs ONCE per ClassLoader — not per instance`,
+memory:"Class metadata → Metaspace (not Heap). Static variables → Heap (in Class object). Instance variables → Heap (in object instances). Method bytecode → Metaspace / Code Cache.",
+perf:"Class loading is done once per ClassLoader. Hot paths are JIT-compiled after loading. Class loading itself can be slow at startup (100ms+ for large Spring apps loading thousands of classes). Spring AOT and GraalVM native reduce this by doing loading at build time.",
+prod:"ClassNotFoundException = class not on classpath. NoClassDefFoundError = class WAS found but failed during initialization (static initializer threw). ClassCastException across classloaders = same class name loaded by two different classloaders. These three errors map directly to the three phases.",
+mistakes:["Confusing ClassNotFoundException with NoClassDefFoundError","Not understanding that static blocks run once during initialization — throwing inside them breaks the class forever in that JVM run","Not knowing that Tomcat/JBoss use separate classloaders per webapp to isolate dependencies"],
+qa:[
+{q:"Why does Spring take 15 seconds to start?",a:"Spring must load, link, and initialize hundreds of classes, run @Configuration static processing, build the application context, and JIT-compile nothing yet (cold). Use Spring AOT, GraalVM native, or CDS (Class Data Sharing) to reduce startup from 15s to under 500ms."},
+{q:"I got ClassCastException even though both objects are the same class name. How?",a:"Two different ClassLoaders loaded the same class. In JVM, identity = class name + classloader. Object from ClassLoader-A cannot be cast to the same type from ClassLoader-B. This happens in Tomcat, OSGi, and custom plugin systems."},
+{q:"When do static initializers run?",a:"Exactly once, the first time the class is initialized (not when loaded). If two threads race to initialize the same class, JVM synchronizes — one runs the static block, the other waits. If the block throws, the class is permanently broken (ExceptionInInitializerError)."}]},
+
+{num:"05",title:"Class Loader Types",tags:["debug","interview"],
+why:"The hierarchical classloader system is how JVM achieves security and isolation. It's also the source of frustrating bugs in app servers and microframeworks.",
+problem:"Who loads which class? If multiple parties can load classes, who wins?",
+internal:`Bootstrap ClassLoader (C/C++, built into JVM)
+  └── loads: java.*, javax.*, sun.* (rt.jar / jdk modules)
+  
+Platform ClassLoader (Java 9+ modules)
+  └── loads: JDK platform modules
+
+Application/System ClassLoader
+  └── loads: YOUR classpath (your jars, Spring, Hibernate)
+
+Custom ClassLoaders (Tomcat, OSGi, hot reload frameworks)
+  └── loads: webapp-specific jars in isolation
+
+DELEGATION MODEL:
+Child asks parent first. If parent can't find it, child tries.
+This prevents user code from replacing java.lang.String.`,
+memory:"Each ClassLoader has its own namespace in Metaspace. Classes loaded by different loaders are distinct even if names match. When a ClassLoader is garbage collected, all its classes are unloaded — this is how hot-reload works.",
+perf:"Class loading is cached per ClassLoader. Finding a class the first time scans JARs — slow. Subsequent lookups are hash-map fast. Don't create new ClassLoaders in hot paths.",
+prod:"Tomcat uses one Application ClassLoader per webapp — so webapp A's Spring version doesn't clash with webapp B's. Kubernetes microservices don't have this problem (one app per JVM). OSGi (used in Eclipse, ServiceMix) takes this further with per-bundle classloaders.",
+mistakes:["Not understanding that parent-first delegation prevents security exploits","Creating memory leaks by loading classes without releasing the ClassLoader","Hot-reload issues: when ClassLoader is swapped but static references to old classes remain"],
+qa:[
+{q:"Can I replace java.lang.String with my own implementation?",a:"No. The Bootstrap ClassLoader loads java.lang.String from the JDK before your code ever runs. Parent-first delegation means your String class would never be used — the parent's version always wins for java.* classes."},
+{q:"How do frameworks like JRebel or Spring DevTools do hot reload?",a:"They swap the Application ClassLoader with a new one containing your recompiled classes. Static state from the old ClassLoader is lost. This is why sometimes you need a full restart — if old static references survive the loader swap, you get ClassCastException."},
+{q:"Memory leak scenario: You deploy 50 times without restart and get OutOfMemoryError: Metaspace. Why?",a:"Each deployment creates a new ClassLoader and loads thousands of classes into Metaspace. If old ClassLoaders aren't GC'd (because something holds a reference — a ThreadLocal, a static field, a JVM agent), Metaspace fills up. This was the classic PermGen exhaustion problem in Java 7 and earlier."}]},
+
+{num:"06",title:"Heap Memory",tags:["prod","perf","debug","interview"],
+why:"The heap is where your application lives. Every object you create lives here. All GC activity targets the heap. Most production OOM issues are heap problems.",
+problem:"How does JVM store and manage billions of objects efficiently?",
+internal:`Heap is divided into generations (generational hypothesis: most objects die young):
+
+┌─────────────────────────────────────────────────┐
+│                    HEAP                         │
+│  ┌─────────────────────┐  ┌───────────────────┐ │
+│  │    Young Generation  │  │   Old Generation  │ │
+│  │  ┌──────┬──┬──────┐  │  │  (long-lived      │ │
+│  │  │ Eden │S0│  S1  │  │  │   objects)        │ │
+│  │  └──────┴──┴──────┘  │  │                   │ │
+│  │  ~33% of heap        │  │  ~66% of heap     │ │
+│  └─────────────────────┘  └───────────────────┘ │
+└─────────────────────────────────────────────────┘
+
+New objects → Eden
+Minor GC survivors → Survivor spaces (S0 or S1)
+After N GC cycles → promoted to Old Gen
+Full GC → cleans entire heap`,
+memory:`Set with: -Xms (initial)  -Xmx (max)
+Young Gen: ~33% of heap  |  Old Gen: ~66% of heap
+
+For a 4GB container:
+  -Xms2g -Xmx2g (leave 2g for non-heap + OS)
+
+Set -Xms == -Xmx in production:
+  → avoids heap resizing overhead and GC spikes`,
+perf:"Heap too small → frequent GC, high pause times. Heap too large → rare GC but long pause when it happens. Sweet spot: GC pauses under 100ms, GC overhead under 5% of CPU. Use G1GC or ZGC for large heaps (>4GB) to keep pauses low.",
+prod:"OutOfMemoryError: Java heap space = heap exhausted. Common causes: (1) Memory leak. (2) Heap too small. (3) Large in-memory caches with no eviction. (4) Request accumulation during traffic spikes. Always enable: -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/tmp/",
+mistakes:["Setting -Xmx to 90%+ of container memory (no room for non-heap, OOM killer)","Not setting -Xms equal to -Xmx in prod (causes resizing pauses)","Using default heap size in containers without -XX:+UseContainerSupport","Caching everything in static maps with no expiry"],
+qa:[
+{q:"Why does JVM not immediately reclaim an object I no longer reference?",a:"GC runs at intervals determined by GC pressure and algorithms, not immediately on dereference (unlike C++ destructors). When you null a reference, the object becomes eligible for collection but isn't collected until GC runs. This is by design — immediate collection would be too expensive."},
+{q:"Production: App runs fine for 6 hours then OOM. What do you investigate?",a:"Classic memory leak pattern. Steps: (1) Enable heap dump on OOM: -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/tmp/. (2) Analyze with Eclipse MAT or IntelliJ. (3) Look for: biggest object trees, instances growing over time, static collections that keep growing, ThreadLocal not removed."},
+{q:"Why do Kubernetes pods OOMKill Java apps?",a:"Kubernetes OOMKill is at container level. JVM's heap (-Xmx) is set to container limit, but the total process memory (heap + metaspace + threads + code cache + direct buffers) exceeds the container limit. Fix: set -Xmx to 70-75% of container memory, or use -XX:MaxRAMPercentage=75 (Java 10+)."}]},
+
+{num:"07",title:"Stack Memory",tags:["perf","debug","interview"],
+why:"Stack is one of the fastest memory regions in the JVM. Understanding it explains why local variables are thread-safe, why recursion has limits, and why value types are fast.",
+problem:"How does JVM track method calls and local variables across all threads?",
+internal:`Each THREAD gets its own JVM Stack.
+Stack is made of FRAMES. Each method call = one new Frame pushed.
+Method returns = Frame popped.
+
+Frame contains:
+  - Local Variable Array (this, params, locals)
+  - Operand Stack (for computation)
+  - Reference to constant pool
+  - Return address
+
+Example — main() calls processOrder() calls calculateTax():
+
+Stack (top to bottom):
+┌─────────────────┐
+│  calculateTax() │ ← top (current method)
+├─────────────────┤
+│  processOrder() │
+├─────────────────┤
+│     main()      │ ← bottom
+└─────────────────┘`,
+memory:`Stack is fixed-size per thread: default 512KB–1MB
+Controlled by: -Xss512k
+
+Stack stores REFERENCES to heap objects, not objects themselves.
+Primitive values (int, long, boolean) live directly in the stack frame.
+
+Thread 1 Stack    Thread 2 Stack
+┌──────────┐      ┌──────────┐
+│  frame 3 │      │  frame 2 │
+│  frame 2 │      │  frame 1 │
+│  frame 1 │      └──────────┘
+└──────────┘`,
+perf:"Stack allocation is O(1) — just move a pointer. Stack is CPU-cache friendly (contiguous memory). This is why local variables and method calls are extremely fast. Heap allocation is more expensive (find free block, potentially trigger GC).",
+prod:"StackOverflowError = stack depth exceeded (usually unbounded recursion or very deep call chains). In production, this is often a bug — recursive method with no exit condition, circular object references being traversed, or XML/JSON parser hitting deeply nested data.",
+mistakes:["Thinking objects are stored in the stack (only primitives and references are)","Not increasing -Xss for recursive algorithms that legitimately go deep","Thinking stack is shared between threads (it's not — that's why local variables are thread-safe)"],
+qa:[
+{q:"Why are local variables thread-safe without synchronization?",a:"Because each thread has its own stack. When Thread-1 calls method(), its frame is on Thread-1's stack. Thread-2's frame for the same method is on Thread-2's stack. They're in completely different memory. There's no sharing — no synchronization needed for local state."},
+{q:"Stack vs Heap — which is faster and why?",a:"Stack is significantly faster: (1) Allocation is just incrementing a pointer — O(1). (2) Stack frames fit in CPU L1/L2 cache. (3) No GC involvement. (4) No thread synchronization needed. Heap allocation needs to find free memory, update GC bookkeeping, and may trigger GC."},
+{q:"What exactly happens during StackOverflowError?",a:"JVM tries to push a new frame but the stack has no space left (hit -Xss limit). JVM throws StackOverflowError. The stack unwinds. Important: you CAN catch StackOverflowError (it's an Error, not Exception) but the handler itself needs stack space. It's almost always a bug, not a configurable issue."}]},
+
+{num:"08",title:"Metaspace",tags:["prod","debug","perf"],
+why:"Before Java 8: PermGen (fixed-size heap region). The most common JVM crash in Java 6/7 was 'OutOfMemoryError: PermGen space'. Java 8 replaced it with Metaspace, using native memory instead. This is a major architectural shift you need to understand.",
+problem:"Where does JVM store class definitions, method bytecode, and static data?",
+internal:`Metaspace stores (in native OS memory, NOT heap):
+  - Class metadata (fields, methods, bytecode)
+  - Method signatures and descriptors
+  - Runtime constant pool
+  - Static variable references
+  - JIT-compiled code → Code Cache (separate)
+
+Key difference from PermGen:
+  - Metaspace grows automatically (no fixed limit by default!)
+  - Controlled by: -XX:MaxMetaspaceSize=256m
+  - When a ClassLoader is GC'd, its Metaspace is reclaimed
+
+JVM Heap:  [Eden | S0 | S1 | Old Gen]
+Native:    [Metaspace | Code Cache | Direct Buffers | JVM internals]
+
+Metaspace is OFF-HEAP — it doesn't count against -Xmx`,
+memory:"Without -XX:MaxMetaspaceSize, Metaspace grows until the OS runs out of memory. Set this in production. A good baseline: 256m–512m for Spring Boot apps. For microservices with many dynamic proxies (Spring AOP, Hibernate), you might need more.",
+perf:"Dynamic class generation inflates Metaspace: Spring AOP creates proxy classes, Hibernate generates entity classes, Mockito/ByteBuddy create test doubles, CGLIB generates subclasses. Monitor and cap it.",
+prod:"OutOfMemoryError: Metaspace = too many classes loaded without being unloaded. Root cause: ClassLoader leak. Diagnosis: jcmd <pid> VM.metaspace or Arthas class-loader command. Monitor: alert when usage exceeds 80% of MaxMetaspaceSize.",
+mistakes:["Not setting MaxMetaspaceSize in production (container OOM before JVM can react)","Confusing Metaspace size with heap size — -Xmx doesn't limit Metaspace","Not understanding that dynamic proxies (Spring/Hibernate) generate classes at runtime"],
+qa:[
+{q:"I set -Xmx2g but my Java process uses 4GB of OS memory. Why?",a:"-Xmx only limits the heap. Total JVM memory = Heap + Metaspace + Code Cache + Thread Stacks + Direct Buffers + JVM internals. A Spring Boot app with default settings can use 500MB+ outside the heap. Always size your container memory as Xmx + 512MB minimum."},
+{q:"What causes Metaspace OOM in a microservice with no hot reload?",a:"Dynamic class generation: Spring AOP creates proxy classes, Hibernate generates entity classes, Mockito/ByteBuddy create test doubles. Each call to these frameworks creates new classes. If something (ThreadLocal, static cache) holds references to these classes, their ClassLoaders can't be GC'd."},
+{q:"How do you monitor Metaspace in production?",a:"jcmd <pid> VM.metaspace, Prometheus JVM metrics (jvm_memory_used_bytes{area='nonheap'}), or set -XX:+PrintGCDetails which includes metaspace info in GC logs. Alert when usage exceeds 80% of MaxMetaspaceSize."}]},
+
+{num:"09",title:"Object Creation Process",tags:["perf","interview","prod"],
+why:"Every new keyword triggers a precise sequence inside JVM. Understanding this explains why excessive object creation hurts performance and what the JVM does to optimize it.",
+problem:"What actually happens when you write: Order order = new Order()?",
+internal:`Step 1: CHECK class loaded
+  → Is Order class loaded? If not → trigger Class Loading
+
+Step 2: ALLOCATE memory in Eden (Young Gen)
+  → Thread-Local Allocation Buffer (TLAB) makes this fast
+  → Each thread pre-reserves a private chunk of Eden
+  → Allocation = just bump a pointer inside TLAB (no lock!)
+
+Step 3: ZERO out memory
+  → All fields set to default: 0, null, false
+
+Step 4: SET object header
+  → Mark Word: GC age, hash code, lock state, GC flags
+  → Klass Pointer: pointer to class metadata in Metaspace
+
+Step 5: RUN constructor
+  → super() first → field initializations → your code
+
+Step 6: RETURN reference
+  → Variable 'order' points to heap object
+
+Object layout on heap:
+┌─────────────────┐
+│   Mark Word     │  8 bytes (GC age, hashcode, lock info)
+├─────────────────┤
+│  Klass Pointer  │  4-8 bytes (class metadata ref)
+├─────────────────┤
+│   fields...     │  aligned to 8 bytes
+└─────────────────┘
+Minimum object size: ~16 bytes (even an empty object!)`,
+memory:"TLAB (Thread-Local Allocation Buffer): JVM pre-allocates a private chunk of Eden for each thread. Allocations within a thread never need synchronization — just bump a local pointer. This makes multi-threaded allocation near-linear speed.",
+perf:"TLAB makes allocation extremely fast (~ns). But if you create millions of short-lived objects, Eden fills quickly → frequent Minor GC. This is 'object creation pressure'. Solutions: object pooling, value types, primitive arrays.",
+prod:"High allocation rate shows in GC logs as frequent Eden collections. Profile with JFR allocation profiling. Common culprits: logging with string concatenation in loops, creating DTOs in every request, Jackson deserialization creating thousands of intermediate objects.",
+mistakes:["Not knowing TLAB exists — thinking all allocations require locks","Creating new SimpleDateFormat() in every method (expensive and not thread-safe — use java.time)","Not pooling expensive objects like database connections, HTTP clients, thread pools"],
+qa:[
+{q:"Why is object allocation in Java so much faster than C++ new?",a:"TLAB makes it a pointer bump — essentially free. C++ new must search for free memory in a fragmented heap and update bookkeeping. The JVM trades GC cost (periodic) for near-zero allocation cost. For long-running servers, this is a net win."},
+{q:"What is TLAB and why does it matter?",a:"Thread-Local Allocation Buffer. JVM pre-allocates a private chunk of Eden for each thread. Allocations within a thread never need to synchronize with other threads — just bump a local pointer. When TLAB fills, a new one is allocated. This makes multi-threaded allocation near-linear."},
+{q:"Why does excessive object creation hurt throughput in high-traffic APIs?",a:"Each object eventually needs GC. High allocation rate → Eden fills faster → Minor GC more often → CPU spent in GC instead of serving requests. Under load, GC can consume 30-40% of CPU. Profiling a 10K RPS API often reveals 90% of heap churn from unnecessary DTO/wrapper objects."}]},
+
+{num:"10",title:"Garbage Collection",tags:["prod","perf","debug","interview"],
+why:"GC is the most important JVM subsystem for production engineers. It silently runs in the background and is the #1 cause of latency spikes, throughput degradation, and OOM crashes.",
+problem:"How does JVM automatically reclaim memory from objects no longer in use?",
+internal:`GC Root Discovery:
+  → Local variables in active stack frames
+  → Static fields
+  → JNI references
+  → Thread objects
+
+Mark Phase:
+  → Start from GC roots
+  → Traverse all references recursively
+  → Mark everything reachable as LIVE
+
+Sweep/Compact Phase:
+  → Unreachable objects = garbage → reclaim memory
+  → Compaction: move live objects together (avoids fragmentation)
+
+Stop-The-World (STW):
+  → During critical GC phases, ALL app threads pause
+  → "The world stops" — no requests processed
+  → This is why GC tuning matters for latency
+
+Minor GC (Young Gen only): STW pause 1-50ms, frequent
+Full GC (entire heap):     STW pause 100ms-seconds, rare`,
+memory:`Heap growth pattern of a memory leak:
+
+  Heap usage
+     │         ╭─────
+     │       ╭─╯
+     │     ╭─╯
+     │   ╭─╯     ← steady growth = leak
+     │  ╭╯       (never returns to baseline after GC)
+     └──────────────────────── time`,
+perf:"GC tradeoff: throughput vs latency. Throughput GC (Parallel GC) does fewer, bigger collections — high throughput, higher latency spikes. Low-latency GC (ZGC, Shenandoah) does concurrent work — consistent low latency, slightly lower throughput. Choose based on your SLAs.",
+prod:"Signs of GC problems: (1) p99 latency spikes every N minutes. (2) GC log shows >5% time in GC. (3) Old Gen growing — promotion rate too high. (4) Full GC every few hours — memory leak. Action: -Xlog:gc*:file=/logs/gc.log:time,uptime:filecount=5,filesize=20m",
+mistakes:["Not enabling GC logging in production (flying blind)","Using System.gc() in application code (never do this)","Ignoring minor GC frequency — 200 minor GCs/second is a sign of allocation pressure"],
+qa:[
+{q:"Why do GC pauses cause p99 latency spikes even when average latency is fine?",a:"During STW pause, ALL threads stop. Requests already being processed get frozen mid-flight. A 50ms GC pause means every request in flight gets 50ms added to its latency — even if the business logic took 1ms. This is why p99/p999 shows GC's true impact, average masks it."},
+{q:"Why can memory leaks happen even with GC?",a:"GC collects unreachable objects. A 'leak' in Java means objects that are reachable but shouldn't be. Static List that keeps growing, event listeners never removed, ThreadLocals not cleaned up, caches with no eviction. The objects are technically reachable — GC correctly keeps them. The bug is in your application logic."},
+{q:"Production: Every 5 minutes latency spikes to 2 seconds. What's happening?",a:"GC pause pattern. Check GC logs for STW pause duration matching the spike interval. If Old Gen is filling and triggering Major GC every 5 minutes, the heap is undersized or there's a slow memory leak. Solutions: (1) Increase heap. (2) Switch to G1GC with pause targets. (3) Find the leak with heap profiler."}]},
+
+{num:"11",title:"GC Algorithms",tags:["prod","perf","interview"],
+why:"Choosing the right GC is a key production decision. Wrong choice → latency spikes, throughput loss, OOM. Right choice → smooth, predictable performance.",
+problem:"Different workloads need different GC strategies. How do the algorithms differ?",
+internal:`Serial GC: Single thread, STW. Only for single-core/small heaps. Never in prod backend.
+
+Parallel GC (default Java 8): Multiple threads, STW. High throughput, higher pauses.
+  → Good for: batch jobs, analytics.
+
+G1GC (default Java 9+): Divides heap into regions (~1-32MB each).
+  → "Garbage First": prioritizes regions with most garbage
+  → Concurrent marking + short STW collection
+  → -XX:MaxGCPauseMillis=200 (target, not hard limit)
+  → Good for: most production backends, heap 4-32GB.
+
+ZGC (production Java 15+): Nearly fully concurrent.
+  → Sub-millisecond STW pauses on any heap size (8MB to 16TB)
+  → Uses colored pointers (reference metadata in pointer bits)
+  → Good for: latency-sensitive services, large heaps.
+
+Shenandoah (OpenJDK): Similar to ZGC, concurrent compaction.
+  → Good for: low-latency with OpenJDK specifically.
+
+Throughput:  Parallel > G1 > ZGC
+Latency:     ZGC < Shenandoah < G1 < Parallel
+Heap size:   G1 (4-32GB), ZGC (any), Parallel (batch)`,
+memory:`G1GC region layout:
+┌──┬──┬──┬──┬──┬──┬──┬──┐
+│E │E │E │S │O │O │H │H │
+└──┴──┴──┴──┴──┴──┴──┴──┘
+E=Eden  S=Survivor  O=Old  H=Humongous (large objects)
+Humongous regions: objects >50% of region size → directly in Old Gen`,
+perf:"Production defaults: Spring Boot APIs → G1GC. Real-time trading/gaming → ZGC. Batch processing → Parallel GC. Key G1 tuning: -XX:MaxGCPauseMillis=100 -XX:G1HeapRegionSize=16m.",
+prod:"When switching GC algorithms in production: test under realistic load first. ZGC uses more CPU (concurrent work) — this can surprise you at high traffic. Monitor GC logs after any change.",
+mistakes:["Using default Parallel GC for a latency-sensitive API (causes 200ms+ pauses)","Setting MaxGCPauseMillis=1ms with G1 (unrealistic)","Not monitoring GC after switching algorithms"],
+qa:[
+{q:"When should I use ZGC vs G1GC?",a:"G1GC: heap <32GB, latency target >50ms, good throughput needed. ZGC: heap >32GB, latency target <10ms (real-time systems, trading, gaming), consistent response times critical. ZGC uses more CPU (concurrent work) for its low-latency guarantee."},
+{q:"What is 'Humongous allocation' and why is it bad?",a:"G1GC treats objects >50% of region size as Humongous and puts them directly in Old Gen regions. This bypasses Young Gen — no minor GC filter. Too many Humongous allocations inflate Old Gen and trigger Full GC. Fix: increase region size (-XX:G1HeapRegionSize) or avoid huge single allocations."},
+{q:"My G1GC app has -XX:MaxGCPauseMillis=200 but I see 500ms pauses. Why?",a:"MaxGCPauseMillis is a goal, not a hard limit. G1 tries its best but can't always meet it. Common causes: (1) Object promotion rate too high — Young Gen too small. (2) Old Gen full — triggering concurrent marking cycle. (3) System CPU contention. Try: increase -Xmx, set -XX:G1NewSizePercent=30."}]},
+
+{num:"12",title:"String Constant Pool",tags:["perf","interview","debug"],
+why:"Strings are the most commonly created objects in Java applications. JVM has special optimization for them. Understanding this explains immutability, == vs equals(), intern(), and how to avoid massive memory waste.",
+problem:"String literals are used millions of times in typical apps. How does JVM avoid creating millions of duplicate String objects?",
+internal:`String Pool (String Intern Pool): Lives in Heap (since Java 7, was PermGen before)
+
+  String s1 = "hello";           // Check pool → not found → create → s1 → pool
+  String s2 = "hello";           // Check pool → FOUND → s2 → SAME object as s1
+  String s3 = new String("hello"); // Creates NEW object on heap, NOT in pool
+
+  s1 == s2   → true  (same pool object)
+  s1 == s3   → false (different heap objects)
+  s1.equals(s3) → true  (same content)
+
+  s3.intern() → returns the pool version → s1 == s3.intern() is true
+
+Why String is IMMUTABLE:
+  1. Thread safety — immutable objects safe across threads automatically
+  2. String pool works — mutation would break all pool references
+  3. Security — file paths, class names, network hosts must not mutate
+  4. HashCode caching — cached since content never changes`,
+memory:`Pool object (shared):
+┌─────────────┐
+│  "hello"    │ ← s1 and s2 both point here
+└─────────────┘
+
+New object (wasteful in hot path):
+┌─────────────┐
+│  "hello"    │ ← s3 points here (duplicate!)
+└─────────────┘`,
+perf:"String concatenation in loops: NEVER use + in a loop. + creates a new String on every iteration. Use StringBuilder. String.format() is slow for high-frequency logging — use SLF4J placeholders: log.debug(\"User {} logged in\", userId) which skips formatting if debug is disabled.",
+prod:"Large String objects from network responses, database queries, JSON payloads can be a major source of heap pressure. In high-throughput APIs, String allocation is often #1 on allocation profiles.",
+mistakes:["Using == to compare Strings (compares references, not content)","String concatenation in loops: 'result += item' creates O(n²) garbage","Not knowing String is immutable — operations always create new objects"],
+qa:[
+{q:"Why is String immutable in Java?",a:"Four reasons: (1) Thread safety — immutable objects are automatically safe across threads. (2) String pool works — if Strings were mutable, changing one would break all other variables pointing to the same pool entry. (3) Security — String is used for class names, file paths, network hosts — mutability would be a security hole. (4) HashCode caching — String caches its hashCode since the content never changes."},
+{q:"In high-frequency code, what's wrong with: String key = clientId + '_' + orderId?",a:"String + creates a new String object on every call. In a hot path (millions/sec), this generates GC pressure. Use StringBuilder, or better — use int/long keys and avoid String allocation entirely in the critical path."},
+{q:"When should I use String.intern()?",a:"When you have many duplicate String values from external sources (user inputs, database IDs, config values) that you want deduplicated. intern() returns the pool version, saving memory. Caution: intern() itself takes a lock on the pool — don't call in high-frequency loops. Java 8+ alternative: -XX:+UseStringDeduplication with G1GC."}]},
+
+{num:"13",title:"JIT Compiler",tags:["perf","interview","prod"],
+why:"JIT is what makes Java competitive with C/C++ for server workloads. Understanding it helps you write code that gets better compiled and avoid patterns that defeat JIT.",
+problem:"What specific optimizations does JIT perform and how can you write code that benefits most?",
+internal:`Two compilers in HotSpot JVM:
+  C1 (Client Compiler): fast compile, light optimizations → warmup phase
+  C2 (Server Compiler): slow compile, aggressive optimizations → hot code
+
+  Tiered Compilation (default Java 8+):
+  Interpreted → C1 compiled → C2 compiled (more calls = more optimization)
+
+Key JIT Optimizations:
+
+1. METHOD INLINING (biggest win)
+   if (user.isActive()) { ... }
+   → isActive() eliminated, code inlined directly
+   → Enables further optimizations on the combined code
+
+2. LOOP UNROLLING
+   for(int i=0; i<4; i++) sum += arr[i];
+   → sum = arr[0] + arr[1] + arr[2] + arr[3];
+
+3. DEAD CODE ELIMINATION
+   int x = 5; if (false) { doWork(x); } → entire block removed
+
+4. ESCAPE ANALYSIS → object on STACK not heap
+
+5. BRANCH PREDICTION HINTS
+   JIT learns which branch is taken most → optimizes for it
+
+HotSpot compilation threshold: -XX:CompileThreshold=10000`,
+memory:"JIT-compiled native code lives in Code Cache (not heap, not stack). Default 240MB-512MB. If Code Cache fills: JVM falls back to interpreter for new code! Set: -XX:ReservedCodeCacheSize=512m for large Spring apps.",
+perf:"JIT inlining is the single most impactful optimization. Write small, focused methods — they inline better. Deep inheritance chains with virtual dispatch defeat inlining. Final classes/methods compile better.",
+prod:"Use -XX:+PrintCompilation to see JIT decisions. Use JFR to capture JIT compilation events. Look for 'made not entrant' (deoptimization) events — they indicate JIT thrashing.",
+mistakes:["Writing 500-line methods (JIT won't inline, can't optimize)","Excessive instanceof checks (defeats JIT type predictions)","Using reflection in hot paths (JIT can't optimize reflective calls easily)","Megamorphic call sites: calling the same virtual method through >3 different implementations → JIT gives up"],
+qa:[
+{q:"Why does my Spring Boot app become 5x faster after 2 minutes of traffic?",a:"JIT warmup. First, bytecode is interpreted (slow). Hot methods get C1 compiled (2-3x faster). After more calls, C2 compiles them with aggressive optimizations — inlining, escape analysis, loop unrolling (5-10x faster). The JVM literally learns from your traffic patterns."},
+{q:"What is deoptimization and when does it happen?",a:"JIT compiles code with assumptions (e.g., 'this virtual method always calls SubclassA'). If that assumption is violated (SubclassB is suddenly used), the compiled code is thrown away and execution reverts to interpreter. Common cause: late-binding with many implementations, or class loading invalidating inlining assumptions."},
+{q:"What is a megamorphic call site and why does it hurt performance?",a:"When a virtual method call is made through >2 different implementations, JVM marks it 'megamorphic' and stops trying to optimize it. JIT generates an expensive vtable dispatch. Fix: make the common path monomorphic, or use sealed classes (Java 17+) to help JIT."}]},
+
+{num:"14",title:"Escape Analysis",tags:["perf","interview"],
+why:"This is one of the most elegant JVM optimizations. It lets JVM allocate objects on the STACK instead of the heap — zero GC involvement, near-free performance.",
+problem:"If an object never 'escapes' the method that creates it, why allocate it on the heap at all?",
+internal:`Escape Analysis: JIT determines if an object's reference
+  can be observed outside its creating scope.
+
+Three cases:
+  1. NO ESCAPE → allocated on stack or scalar replaced
+  2. ARG ESCAPE → passed to other methods but stays in calling thread
+  3. GLOBAL ESCAPE → stored in field, returned, or passed to another thread → heap
+
+Example of NO ESCAPE (scalar replacement):
+
+  public int processPoint(int x, int y) {
+      Point p = new Point(x, y);  // created here
+      return p.x + p.y;           // used only here
+  }                                // p never leaves this method!
+
+  JIT transforms to:
+  public int processPoint(int x, int y) {
+      int p_x = x;  // scalar replacement — NO object at all!
+      int p_y = y;
+      return p_x + p_y;
+  }
+
+Enable: -XX:+DoEscapeAnalysis (on by default)
+Disable to compare: -XX:-DoEscapeAnalysis`,
+memory:"When escape analysis succeeds: object fields are 'scalarized' into local variables. Zero heap allocation. Zero GC pressure. Objects in Iterator, Optional, stream intermediate operations are common candidates.",
+perf:"Huge win for tight loops. Java streams with local collectors, builder patterns for local objects, iterator objects — all candidates. Verify with JFR allocation profiling.",
+prod:"Java streams get significant benefit from escape analysis — intermediate Stream, Spliterator, and lambda objects are often stack-allocated. This is why streams are often faster than they look on paper.",
+mistakes:["Storing 'temporary' objects in fields or static vars when they could stay local (defeats escape analysis)","Not knowing this exists — many devs think Java always heap-allocates objects"],
+qa:[
+{q:"Does escape analysis work for objects stored in ArrayList?",a:"No. When you add an object to an ArrayList, the reference escapes (ArrayList stores it in an array field). Even if the ArrayList itself is local, the object inside it is reachable through the list — it can't be stack-allocated."},
+{q:"Why does the JVM not always apply escape analysis?",a:"Analysis is conservative and has limits: (1) Objects passed to native methods always escape. (2) Objects assigned to fields of escaping objects escape. (3) Synchronized objects have restrictions. (4) Analysis has size limits — JIT doesn't analyze massive methods. Keep methods small to help analysis."},
+{q:"How does this relate to Project Valhalla value types?",a:"Value types (Java 22+ preview) make it explicit: they're always stack-allocated, never heap-allocated. They're like primitives but structured. Escape analysis is a runtime guess; value types make it a compiler guarantee. For performance-critical code, value types will eventually replace escape analysis hacks."}]},
+
+{num:"15",title:"JVM Memory Leaks",tags:["prod","debug","interview"],
+why:"Memory leaks are silent killers. App runs fine for 2 hours, then slowly degrades, then crashes with OOM. In Java, leaks happen even WITH GC because GC only collects unreachable objects.",
+problem:"How do objects accumulate in memory even though Java has garbage collection?",
+internal:`Java leak = "logical leak": object is GC-reachable but logically useless
+
+Common leak patterns:
+
+1. STATIC COLLECTIONS
+   static List<User> users = new ArrayList<>();
+   // users is GC root — everything in it lives forever
+
+2. THREADLOCAL NOT REMOVED
+   threadLocal.set(largeObject);
+   // Tomcat thread pool reuses threads — never cleaned up
+
+3. LISTENERS/CALLBACKS NOT DEREGISTERED
+   eventBus.register(myListener);
+   // listener → all its fields → live forever
+
+4. CACHES WITHOUT EVICTION
+   Map<Key, HeavyObject> cache = new HashMap<>();
+   // grows until OOM
+
+5. INNER CLASS HOLDING OUTER REFERENCE
+   class Outer { class Inner { } }
+   // Inner holds implicit reference to Outer
+   // If Inner stored → Outer can't be GC'd
+
+Heap leak pattern:
+  Heap usage
+     │         ╭─────
+     │       ╭─╯
+     │     ╭─╯  ← steady growth → crash
+     │   ╭─╯
+     └──────────── time`,
+memory:"Diagnosing leaks: (1) Take heap dump 1 → wait 1 hour → take heap dump 2. (2) Compare in Eclipse MAT 'Leak Suspects'. (3) Look for objects that grew most. (4) Follow retention path to find GC root. (5) Fix the root.",
+perf:"Leak → Old Gen grows → more frequent Full GC → app slows → OOM crash. The app usually shows gradually increasing p99 latency over hours before crash.",
+prod:"Enable: -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/heap-dumps/. Without this you have no evidence on crash.",
+mistakes:["Not removing ThreadLocals in servlet filters (Tomcat thread pool reuses threads)","Using HashMap as a cache without WeakHashMap or Caffeine eviction","Anonymous lambdas that implicitly capture enclosing class fields"],
+qa:[
+{q:"Why is ThreadLocal a common source of memory leaks in web apps?",a:"Web containers (Tomcat, Jetty) use thread pools. A pooled thread is reused across thousands of requests. ThreadLocal values from one request persist to the next. If you set() without remove(), the value lives as long as the thread (potentially forever). Critical: always call threadLocal.remove() in a finally block."},
+{q:"What's the difference between WeakReference and strong reference for caches?",a:"Strong reference = normal reference, keeps object alive until explicitly dereferenced. WeakHashMap uses weak keys — when the key is no longer strongly referenced elsewhere, GC can collect the entry. Good for: metadata caches keyed on objects. Not good for: primary caches where you want durability."},
+{q:"I need a production cache with eviction. What should I use?",a:"Caffeine (modern Guava Cache replacement). Supports: size-based eviction, time-to-live, time-to-idle, soft/weak references, async loading. Never use plain HashMap as a cache. Caffeine is the industry standard for in-process Java caching."}]},
+
+{num:"16",title:"OutOfMemoryError & StackOverflowError",tags:["prod","debug","interview"],
+why:"OOM is the most common JVM crash in production. Knowing the exact subtype tells you instantly where to look. StackOverflowError is common in recursive algorithms and circular references.",
+problem:"JVM runs out of memory — but which memory region? The error message tells you exactly.",
+internal:`OOM TYPES AND ROOT CAUSES:
+
+OutOfMemoryError: Java heap space
+  → Heap exhausted. Leak OR heap too small OR workload spike.
+
+OutOfMemoryError: GC overhead limit exceeded
+  → JVM spending >98% time in GC, recovering <2% heap.
+  → System is near-death from heap pressure.
+
+OutOfMemoryError: Metaspace
+  → Too many classes loaded. ClassLoader leak.
+
+OutOfMemoryError: unable to create new native thread
+  → Too many threads. OS thread limit reached.
+  → Unbounded thread pools!
+
+OutOfMemoryError: Direct buffer memory
+  → Off-heap ByteBuffer (NIO) exhausted.
+  → netty, Kafka, RocksDB using too much direct memory.
+  → Control: -XX:MaxDirectMemorySize=1g
+
+StackOverflowError:
+  → Stack depth exceeded (-Xss limit hit)
+  → Causes: infinite recursion, circular object graphs,
+    JSON serialization of bidirectional JPA entities,
+    deeply nested data structures`,
+memory:"Always enable: -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/heap-dumps/ — captures the heap at the moment of crash. Without this, you have no evidence.",
+perf:"The OOM itself isn't a performance issue — it's a crash. The slow path leading to OOM (GC overhead, heap pressure) is the performance story.",
+prod:"OOM response: (1) Check error message subtype. (2) heap space: check heap dump. (3) Metaspace: check classloader count. (4) native thread: check thread count. (5) Direct buffer: check MaxDirectMemorySize and netty buffer pooling.",
+mistakes:["Not enabling HeapDumpOnOutOfMemoryError (flying blind at crash)","Catching OutOfMemoryError and continuing (JVM state is undefined — restart)","Unbounded thread pools with Executors.newCachedThreadPool()","Recursive toString()/equals() with circular JPA entity references"],
+qa:[
+{q:"Why does my containerized Java app get OOMKilled before throwing OutOfMemoryError?",a:"Kubernetes OOMKill is a Linux kernel kill at the container cgroup memory limit. It's brutal and happens before JVM can generate a heap dump. Solution: (1) Set container memory limit 30% above -Xmx. (2) Use -XX:+ExitOnOutOfMemoryError to trigger graceful shutdown with heap dump. (3) Use -XX:+HeapDumpOnOutOfMemoryError to capture state."},
+{q:"Production: REST API crashes with StackOverflowError when serializing a User object. What's the bug?",a:"Circular reference in your domain model. User has a list of Orders, each Order has a reference back to User. Jackson follows references infinitely. Fix: (1) @JsonIgnore on Order.user. (2) @JsonManagedReference on User.orders and @JsonBackReference on Order.user. (3) Use DTOs — never serialize JPA entities directly."},
+{q:"How do you convert a recursive algorithm to iterative to avoid StackOverflow?",a:"Use an explicit Stack (java.util.ArrayDeque). Push the initial work item, then loop: pop item, process, push children. This mimics recursion but uses heap memory (unlimited) instead of JVM stack. For tree traversal: push root, loop { pop node, process, push right then left child }."}]},
+
+{num:"17",title:"JVM Tuning & Monitoring",tags:["prod","perf","interview"],
+why:"JVM ships with defaults optimized for developer laptops, not production servers. Knowing the key flags and tools separates junior devs from backend engineers.",
+problem:"What JVM flags and tools should every production Java application use?",
+internal:`PRODUCTION BASELINE FLAGS:
+
+# Memory
+-Xms4g -Xmx4g                   # Equal initial/max (avoid resize pauses)
+-XX:MaxMetaspaceSize=256m        # Prevent metaspace OOM
+-XX:MaxDirectMemorySize=1g       # For netty/NIO apps
+
+# GC
+-XX:+UseG1GC                     # Best default for most backends
+-XX:MaxGCPauseMillis=200         # Target pause goal
+-XX:G1HeapRegionSize=16m         # For large heaps
+
+# GC Logging (CRITICAL)
+-Xlog:gc*:file=/logs/gc.log:time,uptime:filecount=5,filesize=20m
+
+# Crash diagnostics
+-XX:+HeapDumpOnOutOfMemoryError
+-XX:HeapDumpPath=/heap-dumps/
+-XX:+ExitOnOutOfMemoryError
+
+# JIT
+-XX:ReservedCodeCacheSize=512m
+
+# Container awareness (Java 10+)
+-XX:+UseContainerSupport
+-XX:MaxRAMPercentage=75.0
+
+MONITORING TOOLS:
+  jstack <pid>           → Thread dump (deadlocks, stuck threads)
+  jcmd <pid> VM.flags    → Runtime JVM flags
+  jstat -gcutil <pid> 1s → Live GC stats stream
+  jmap -heap <pid>       → Heap summary
+  async-profiler         → CPU flame graphs, alloc profiling
+  JFR (Java Flight Rec.) → Low-overhead comprehensive profiling
+  Arthas (Alibaba)       → Live method tracing in production
+  Eclipse MAT            → Heap dump analysis`,
+memory:"A 4GB container: -Xmx2g-3g (heap), ~256m Metaspace, ~256m Code Cache, ~256m threads, ~256m other. Total ≈ 4GB. Never set -Xmx to 100% of container memory.",
+perf:"Start with these flags, then measure. Only tune further if GC logs show problems. Over-tuning with too many flags is worse than defaults — you can break JIT heuristics with aggressive settings.",
+prod:"Prometheus + Grafana with Micrometer: jvm_memory_used_bytes, jvm_gc_pause_seconds, jvm_threads_states. Alerts: heap >80% max, GC pause >200ms, blocked threads >10%.",
+mistakes:["Setting -Xmx equal to container limit (OOMKill)","Missing -XX:+HeapDumpOnOutOfMemoryError (no evidence on crash)","Missing GC logging flags","Using old flags -XX:+PrintGCDetails instead of -Xlog:gc*"],
+qa:[
+{q:"What's the minimum set of JVM flags for a production microservice?",a:"-Xms and -Xmx equal, -XX:+UseG1GC, -XX:+HeapDumpOnOutOfMemoryError, -XX:+ExitOnOutOfMemoryError, -Xlog:gc* for GC logging, -XX:+UseContainerSupport if in K8s. These 6-7 flags cover the most critical production needs."},
+{q:"How do you take a thread dump without causing downtime?",a:"jcmd <pid> Thread.print > thread-dump.txt — this is safe and fast. Or: kill -3 <pid> prints thread dump to stdout. In containers: kubectl exec <pod> -- jcmd 1 Thread.print (PID 1 is usually the Java process)."},
+{q:"What's a flame graph and how do you read it?",a:"Flame graph: x-axis = function name (alphabetical, not time), y-axis = call stack depth, width = % of time in that function including children. Wide boxes at top = hot functions. Goal: find the widest box near the top — that's where CPU is spent. Generated with async-profiler."}]},
+
+{num:"18",title:"Java Memory Model (JMM)",tags:["perf","interview","prod"],
+why:"JMM is the most misunderstood yet most important concept for concurrent Java. Without JMM, you don't understand why volatile works, why double-checked locking is broken without volatile, or why your multi-threaded code produces weird results.",
+problem:"With multiple CPUs each having local caches, how does Java guarantee threads see consistent memory?",
+internal:`The Problem:
+  Modern CPUs have L1/L2/L3 caches per core.
+  Thread-1 on CPU-1 writes x = 5 to its L1 cache.
+  Thread-2 on CPU-2 reads x from its own cache: still sees x = 0!
+  Without synchronization: NO GUARANTEE of visibility.
+
+JMM defines HAPPENS-BEFORE relationships:
+  If A happens-before B, then A's writes are visible to B.
+
+Guaranteed happens-before:
+  1. Unlock → subsequent lock on same monitor
+  2. volatile write → subsequent volatile read of same var
+  3. Thread.start() → first action in new thread
+  4. Thread.join() → return from join sees thread's writes
+  5. All actions in one thread (program order)
+
+CPU reordering example:
+  // Thread-1:
+  data = 42;           // write 1
+  ready = true;        // write 2
+
+  // Thread-2:
+  if (ready) {         // read 1
+      use(data);       // might see data=0! (reads reordered)
+  }
+
+  Fix: make 'ready' volatile (establishes happens-before)`,
+memory:"JMM is about visibility and ordering, not just atomicity. volatile: guarantees visibility, prevents reordering around the volatile access. synchronized: guarantees visibility + atomicity. Atomic classes: CAS-based atomicity + visibility.",
+perf:"volatile has lower overhead than synchronized (no lock contention), but it forces memory fence instructions which flush CPU caches. In a tight loop reading a volatile variable, this can be slower than you expect.",
+prod:"Classic JMM bugs: (1) Non-volatile boolean flags used to stop threads. (2) Double-checked locking without volatile. (3) Publishing objects without synchronization. (4) Lazy-init singleton with race conditions.",
+mistakes:["Thinking synchronized only ensures mutual exclusion (it also ensures memory visibility)","Using volatile and thinking you have atomicity (volatile int count++ is NOT atomic)","Not marking 'running' flag as volatile in worker threads"],
+qa:[
+{q:"Why is double-checked locking broken without volatile?",a:"Without volatile: JVM can reorder constructor execution and reference publication. Thread-1 allocates memory, sets 'instance' reference, then runs constructor (partial init). Thread-2 sees non-null 'instance' but accesses an incompletely constructed object. volatile prevents the reorder: constructor must complete before reference is visible."},
+{q:"What's the difference between volatile and AtomicInteger?",a:"volatile int: guarantees visibility of reads/writes. Does NOT make read-modify-write atomic. i++ is 3 operations (read, modify, write) — still a race. AtomicInteger: CAS-based atomic operations. getAndIncrement() is atomic — no race. Use volatile for flags and status, Atomic* for counters and accumulators."},
+{q:"When should you use synchronized vs volatile vs Atomic*?",a:"volatile: simple flag (boolean running = true), single-writer/multi-reader. synchronized: compound actions, protecting multiple fields as a unit, complex invariants. Atomic*: single counters/references where you need atomic update without blocking. LongAdder > AtomicLong for high-contention counters (10x throughput)."}]},
+
+{num:"19",title:"Synchronization Internals",tags:["prod","perf","interview"],
+why:"Understanding JVM's synchronization internals prevents deadlocks, priority inversions, and thread contention — some of the hardest bugs to diagnose.",
+problem:"How does JVM implement synchronized, and what are the hidden costs?",
+internal:`Every Java object has a Monitor (lock).
+  Stored in the Mark Word of the object header.
+
+Lock escalation:
+  1. BIASED LOCKING (single-thread access)
+     → Thread ID written to Mark Word
+     → Future acquisitions by same thread: near-free
+     → Deprecated in Java 15+
+
+  2. THIN LOCK (uncontended)
+     → Compare-And-Swap on Mark Word
+     → Fast: ~10ns
+
+  3. INFLATED LOCK (contended)
+     → Object gets a full OS mutex
+     → Other threads park (OS sleep)
+     → ~100ns-1μs, causes context switches
+
+Deadlock example:
+  Thread-1: lock(A) then lock(B)
+  Thread-2: lock(B) then lock(A)
+  → Both waiting forever
+
+Detection: jstack <pid> shows "Found 1 deadlock" automatically
+
+Concurrent collections vs synchronized:
+  ConcurrentHashMap:  CAS + synchronized on bucket (Java 8+)
+  CopyOnWriteArrayList: copy-on-write, reads never block
+  LongAdder: cell-per-thread accumulation, sum on read
+  ArrayBlockingQueue: blocking producer-consumer handoff`,
+memory:"Lock state stored in Mark Word (8 bytes in object header). Inflated lock: Mark Word points to external monitor object on heap. Lock inflation is one-way (thin → inflated).",
+perf:"Lock contention is a major throughput killer. Signs: Thread dump shows many threads BLOCKED on same monitor. Fix: (1) Reduce lock granularity. (2) Use lock-free structures. (3) Use ReadWriteLock for read-heavy scenarios. (4) Reduce lock hold time.",
+prod:"Deadlock detection: jcmd <pid> Thread.print — JVM detects and reports deadlocks in thread dumps. Look for 'Found 1 deadlock'. Fix lock ordering: always acquire locks in the same global order across all code paths.",
+mistakes:["Synchronizing on non-final fields (can be reassigned — threads lock different objects)","Synchronizing on String literals — String pool means unrelated code shares the lock","Holding locks while doing I/O (massive contention amplification)","Not using try-finally with explicit Lock (unlock must always be called)"],
+qa:[
+{q:"How do you detect a deadlock in production without restarting?",a:"jcmd <pid> Thread.print or jstack <pid>. Look at the output bottom section — JVM automatically detects cycles in lock-wait graphs and reports 'Found 1 deadlock' with the full chain. Then fix the lock ordering: always acquire locks in the same global order across all code paths."},
+{q:"When should I use ReentrantLock vs synchronized?",a:"synchronized: simpler, JVM-optimized, good for most cases. ReentrantLock: when you need tryLock() (non-blocking attempt), lockInterruptibly() (cancelable), timed locks, or fairness. Use synchronized by default, reach for ReentrantLock when you need its extra features."},
+{q:"What is lock contention and how do you reduce it?",a:"Lock contention: multiple threads competing for the same lock, causing queuing. Reduce by: (1) Smaller critical sections. (2) Lock striping — split one lock into N locks (ConcurrentHashMap uses this). (3) Lock-free algorithms (CAS). (4) Immutable data sharing. (5) Thread-local data."}]},
+
+{num:"20",title:"Virtual Threads (Project Loom)",tags:["prod","perf","interview"],
+why:"Virtual threads are the biggest change to Java since lambdas. Production-ready since Java 21. They fundamentally change how you build concurrent backends — millions of cheap threads instead of expensive OS threads.",
+problem:"Traditional OS threads are expensive (~1MB stack, ~1ms context switch). A server with 10K concurrent requests needs 10K threads — that's 10GB of stack memory. How does Java 21 solve this?",
+internal:`Traditional threads (Platform Threads):
+  Java Thread → OS Thread (1:1 mapping)
+  10K concurrent requests → 10K OS threads → ~10GB memory
+  Context switch: kernel involvement, ~1-10μs
+
+Virtual Threads (Java 21+):
+  N virtual threads → M OS carrier threads (N >> M)
+  Context switch: user-space, ~100ns
+
+  How it works:
+  Thread.ofVirtual().start(() -> handleRequest());
+    → Scheduled on carrier thread pool
+  
+  Virtual thread calls Thread.sleep() or blocking I/O:
+    → JVM unmounts virtual thread from carrier thread
+    → Carrier thread available for other virtual threads
+    → Virtual thread state saved to heap (continuation)
+    → When I/O completes → virtual thread remounted
+
+  Creating 1 million virtual threads:
+  for (int i = 0; i < 1_000_000; i++) {
+      Thread.ofVirtual().start(() -> handleRequest());
+  }
+  // Uses ~500MB heap (continuations) vs ~1TB for OS threads`,
+memory:"Virtual thread state stored as 'continuation' on heap. Each virtual thread at rest: ~300-500 bytes (vs 1MB for platform thread). Stack grows dynamically. For 1M virtual threads: ~500MB vs 1TB for OS threads.",
+perf:"Virtual threads excel at I/O-bound workloads (web services, microservices, database access). For CPU-bound work: use ForkJoinPool (no benefit from virtual threads). Spring Boot 3.2+: one property enables virtual threads for Tomcat.",
+prod:"Migration path: Spring Boot 3.2+ sets virtual threads via spring.threads.virtual.enabled=true. Key gotchas: (1) synchronized blocks PIN virtual thread to carrier (avoid in I/O paths — use ReentrantLock). (2) Check JDBC driver compatibility. (3) Structured Concurrency (preview) for clean parallel task management.",
+mistakes:["Using synchronized in virtual thread I/O paths (causes carrier thread pinning — defeats the purpose)","Using virtual threads for CPU-bound work (no benefit)","Not testing frameworks for virtual thread compatibility"],
+qa:[
+{q:"Do virtual threads replace reactive programming (WebFlux)?",a:"For most use cases: yes. Virtual threads achieve the scalability of reactive (non-blocking) with the simplicity of imperative code. You write normal blocking-style code and JVM makes it non-blocking under the hood. Reactive frameworks are still useful for: complex backpressure scenarios, fine-grained resource control, streaming data pipelines. For typical REST microservices: virtual threads + Spring MVC is simpler and equally scalable."},
+{q:"Why does synchronized cause carrier thread pinning with virtual threads?",a:"synchronized uses a JVM monitor tied to the OS thread. When a virtual thread holds a synchronized lock and performs I/O, JVM can't unmount it from the carrier thread. The carrier thread is 'pinned' — blocked. Fix: use ReentrantLock instead of synchronized for I/O-path critical sections. Check with: -Djdk.tracePinnedThreads=full."},
+{q:"What's the ideal thread pool size with virtual threads?",a:"Don't pool virtual threads. Create a new virtual thread per task — virtual threads are cheap enough that pooling provides no benefit. Use Executors.newVirtualThreadPerTaskExecutor(). Only pool platform threads when you need to limit concurrency itself."}]}
+];
+
+const tagMap = {prod:'tag-prod',perf:'tag-perf',debug:'tag-debug',interview:'tag-interview'};
+const tagLabel = {prod:'Production',perf:'Performance',debug:'Debugging',interview:'Interview'};
+let cur = 0;
+
+function buildNav() {
+  const nav = document.getElementById('nav');
+  T.forEach((t,i) => {
+    const b = document.createElement('button');
+    b.className = 'nav-btn' + (i===0?' active':'');
+    b.textContent = t.num;
+    b.title = t.title;
+    b.onclick = () => show(i);
+    nav.appendChild(b);
+  });
+}
+
+function buildTopics() {
+  const c = document.getElementById('topics');
+  T.forEach((t,i) => {
+    const d = document.createElement('div');
+    d.className = 'topic' + (i===0?' active':'');
+    d.id = 'topic-'+i;
+    const tags = (t.tags||[]).map(tag=>`<span class="tag ${tagMap[tag]}">${tagLabel[tag]}</span>`).join('');
+    const qa = (t.qa||[]).map(({q,a})=>`
+      <div class="qa-item">
+        <div class="qa-q" onclick="toggleQA(this)"><span>${q}</span><span class="qa-arrow">▼</span></div>
+        <div class="qa-a">${a}</div>
+      </div>`).join('');
+    d.innerHTML = `
+      <div class="topic-header"><span class="topic-num">${t.num}</span><h2 class="topic-title">${t.title}</h2></div>
+      <div class="tag-row">${tags}</div>
+      <div class="why-card"><div class="label">Why it exists</div><p>${t.why}</p></div>
+      <div class="card"><h3>Problem it solves</h3><p>${t.problem}</p></div>
+      <div class="card"><h3>What happens internally</h3><div class="mem-diagram">${t.internal}</div></div>
+      <div class="two-col">
+        <div class="perf-card"><div class="label">Performance impact</div><p>${t.perf}</p></div>
+        <div class="prod-card"><div class="label">Production relevance</div><p>${t.prod}</p></div>
+      </div>
+      <div class="card"><h3>Memory behavior</h3><p>${t.memory}</p></div>
+      <div class="mistake-card"><div class="label">Common developer mistakes</div><ul>${(t.mistakes||[]).map(m=>`<li>${m}</li>`).join('')}</ul></div>
+      <div class="qa-section"><div class="section-label">Smart Q&A — click questions to reveal answers</div>${qa}</div>`;
+    c.appendChild(d);
+  });
+}
+
+function show(idx) {
+  document.querySelectorAll('.topic').forEach(t=>t.classList.remove('active'));
+  document.querySelectorAll('.nav-btn').forEach(b=>b.classList.remove('active'));
+  document.getElementById('topic-'+idx).classList.add('active');
+  document.querySelectorAll('.nav-btn')[idx].classList.add('active');
+  cur = idx;
+  document.getElementById('progress').style.width = Math.round(((idx+1)/T.length)*100)+'%';
+  document.getElementById('counter').textContent = `${idx+1} / ${T.length}`;
+  document.getElementById('prev-btn').disabled = idx===0;
+  document.getElementById('next-btn').disabled = idx===T.length-1;
+  window.scrollTo({top:0,behavior:'smooth'});
+}
+
+function navigate(dir) {
+  const n = cur+dir;
+  if(n>=0 && n<T.length) show(n);
+}
+
+function toggleQA(el) {
+  const a = el.nextElementSibling;
+  const arrow = el.querySelector('.qa-arrow');
+  a.classList.toggle('open');
+  arrow.style.transform = a.classList.contains('open') ? 'rotate(180deg)' : '';
+}
+
+buildNav(); buildTopics(); show(0);
+</script>
+</body>
+</html>
